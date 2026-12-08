@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_dmcxp_anls_imp",
+  "source_file": "Analisis Impacto/dmcxp_anls_imp.sas",
+  "source_blob_sha": "fc7240f5d1f52cecb3b13c8c9922db290d03ed93",
+  "source_commit": "4945ff323d1a28ce875107d31d568ef265aa56f0",
+  "notes": "Job-trace impact analysis script; only the scaproc.txt filename path was redirected, and autoexec.sas writes a small sample trace (2 steps: PROC SQL and DATA step) for it to parse."
+}
