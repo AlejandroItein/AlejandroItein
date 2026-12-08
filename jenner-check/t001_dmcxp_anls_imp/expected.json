@@ -1,0 +1,19 @@
+{
+  "_captured_at": "2026-12-08T17:49:31.421983Z",
+  "_captured_run_id": "r_b11286b3635d4128b4a923dab6a4b1b1",
+  "status": "ok",
+  "exit_code": 0,
+  "log_contains": [
+    "The data set WORK.IMP_ANALISIS_010 has 10 observations",
+    "Table WORK.IMP_ANALISIS_080 created, with 4 rows",
+    "The data set WORK.IMP_ANALISIS_130 has 2 observations"
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [],
+    "runtime_warnings": []
+  }
+}

@@ -1,0 +1,582 @@
+1          options obs=100; /* cap input rows for the captured run */
+NOTE: Option OBS changed to 100.
+2
+3          /* sample job-split trace the script parses (stands in for the server-side scaproc.txt) */
+4          filename scap "scaproc.txt";
+NOTE: Fileref SCAP assigned to scaproc.txt.
+5          data _null_;
+6          	file scap;
+7          	put '/* JOBSPLIT: TASKSTARTTIME 08DEC2026:10:00:00.00 */';
+8          	put '/* JOBSPLIT: PROCNAME SQL */';
+9          	put '/* JOBSPLIT: DATASET INPUT SERVER SASHELP.CLASS */';
+10         	put '/* JOBSPLIT: DATASET OUTPUT SERVER WORK.CLASS2 */';
+11         	put '/* JOBSPLIT: ATTR SASHELP.CLASS SERVER INPUT AGE */';
+12         	put '/* JOBSPLIT: ATTR WORK.CLASS2 SERVER OUTPUT AGE_M */';
+13         	put 'proc sql;';
+14         	put 'create table work.class2 as select name, age*12 as age_m from sashelp.class where age > 12;';
+15         	put 'quit;';
+16         	put '/* JOBSPLIT: TASKSTARTTIME 08DEC2026:10:00:05.00 */';
+17         	put '/* JOBSPLIT: PROCNAME DATASTEP */';
+18         	put '/* JOBSPLIT: DATASET INPUT SERVER WORK.CLASS2 */';
+19         	put '/* JOBSPLIT: DATASET OUTPUT SERVER WORK.CLASS3 */';
+20         	put '/* JOBSPLIT: ATTR WORK.CLASS2 SERVER INPUT AGE_M */';
+21         	put '/* JOBSPLIT: ATTR WORK.CLASS3 SERVER OUTPUT AGE_Y */';
+22         	put 'data work.class3;';
+23         	put 'set work.class2;';
+24         	put 'age_y = age_m / 12;';
+25         	put 'run;';
+26         run;
+NOTE: DATA _null_
+
+NOTE: Writing to fileref scap (/tmp/work/r_b11286b3635d4128b4a923dab6a4b1b1/scaproc.txt)
+
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+27         filename inft "/home/sasdemo/dmcx_codigos/imp_analisis/inft/*sas";
+NOTE: Fileref INFT assigned to /home/sasdemo/dmcx_codigos/imp_analisis/inft/*sas.
+28         filename scap "scaproc.txt";
+NOTE: Fileref SCAP assigned to scaproc.txt.
+29
+30         %*dmcxm_borra_comentarios(inft);
+31         data work.imp_analisis_010;
+32         	infile scap truncover;
+33         	length categoria $ 46  consulta $ 32767 tabla $ 32 procedimiento $ 10;
+34         	retain paso 1 flag  inicio 0 tabla consulta procedimiento '';
+35         	input;
+36         	put _infile_;
+37
+38         	if _infile_=:'/* JOBSPLIT: ' then
+39         		do;
+40         			categoria=scan(_infile_,3,' ');
+41
+42         			if categoria="TASKSTARTTIME" then
+43         				do;
+44         					inicio=input(substr(_infile_,28,22),datetime22.2);
+45
+46         					*output;
+47         				end;
+48
+49         			if categoria="DATASET" then
+50         				do;
+51         					tabla=scan(_infile_,6);
+52         					io_tabla=scan(_infile_,3);
+53         					libreria=scan(_infile_,5);
+54         					output;
+55         				end;
+56
+57         			if categoria="ATTR" then
+58         				do;
+59         					tabla=scan(_infile_,4);
+60         					io=scan(_infile_,6);
+61         					libreria=scan(_infile_,3);
+62         					variable=upcase(scan(_infile_,7," :"));
+63         					output;
+64         				end;
+65
+66         			if categoria="PROCNAME" then
+67         				do;
+68         					procedimiento=scan(_infile_,3);
+69         				end;
+70         		end;
+71         	else
+72         		do;
+73         			if index(upcase(_infile_),'PROC') or index(upcase(_infile_),'DATA') then
+74         				flag=1;
+75
+76         			if flag;
+77         			consulta=catx(" ",consulta,_infile_);
+78
+79         			if index(upcase(_infile_),'QUIT;') or index(upcase(_infile_),'RUN;') then
+80         				do;
+81         					categoria="CONSULTA";
+82         					output;
+83         					paso+1;
+84         					flag=0;
+85         					consulta='';
+86         					procedimiento='';
+87         				end;
+88         		end;
+89
+90         	format inicio datetime22.2;
+91         	drop flag;
+92         run;
+NOTE: DATA WORK.IMP_ANALISIS_010
+
+NOTE: Reading from fileref scap (scaproc.txt)
+/* JOBSPLIT: TASKSTARTTIME 08DEC2026:10:00:00.00 */
+/* JOBSPLIT: PROCNAME SQL */
+/* JOBSPLIT: DATASET INPUT SERVER SASHELP.CLASS */
+/* JOBSPLIT: DATASET OUTPUT SERVER WORK.CLASS2 */
+/* JOBSPLIT: ATTR SASHELP.CLASS SERVER INPUT AGE */
+/* JOBSPLIT: ATTR WORK.CLASS2 SERVER OUTPUT AGE_M */
+proc sql;
+create table work.class2 as select name, age*12 as age_m from sashelp.class where age > 12;
+quit;
+/* JOBSPLIT: TASKSTARTTIME 08DEC2026:10:00:05.00 */
+/* JOBSPLIT: PROCNAME DATASTEP */
+/* JOBSPLIT: DATASET INPUT SERVER WORK.CLASS2 */
+/* JOBSPLIT: DATASET OUTPUT SERVER WORK.CLASS3 */
+/* JOBSPLIT: ATTR WORK.CLASS2 SERVER INPUT AGE_M */
+/* JOBSPLIT: ATTR WORK.CLASS3 SERVER OUTPUT AGE_Y */
+data work.class3;
+set work.class2;
+age_y = age_m / 12;
+run;
+
+NOTE: 19 records were read from the infile SCAP.
+NOTE: The data set WORK.IMP_ANALISIS_010 has 10 observations and 10 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+93
+94         proc sql;
+95         	create table work.imp_analisis_020 as
+96         		select vr.paso,
+97         			c.procedimiento,
+98         			vr.inicio,
+99         			vr.libreria,
+100        			vr.tabla,
+101        			ds.io_tabla,
+102        			vr.variable,
+103        			vr.io,
+104        			c.consulta
+105        		from
+106        			work.imp_analisis_010(where=(categoria='ATTR')) as vr
+107        		left join
+108        			work.imp_analisis_010(where=(categoria='CONSULTA')) as c
+109        			on vr.paso=c.paso
+110        		left join
+111        			work.imp_analisis_010(where=(categoria='DATASET')) as ds
+112        			on vr.paso=ds.paso and vr.libreria=ds.libreria and vr.tabla=ds.tabla;
+113        quit;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.IMP_ANALISIS_020 created, with 4 rows and 9 columns.
+NOTE: PROC SQL statement used.
+114
+115        data work.imp_analisis_030;
+116        	set work.imp_analisis_010(where=(procedimiento in ("SQL","DATASTEP")) keep=procedimiento inicio paso consulta);
+117        	length calculo calculo_c $32767;
+118
+119        	if last.paso;
+120
+121        	/*SQL*/
+122        	if procedimiento="SQL" then
+123        		do;
+124        			count = count(upcase(consulta),"SELECT");
+125        			fr=1;
+126
+127        			/*	Revisar todas las subconsultas*/
+128        			do i=1 to count;
+129        				subconsulta=i;
+130        				sel=find(upcase(consulta),'SELECT',fr);
+131        				fr=find(upcase(consulta),'FROM',sel);
+132        				consulta_a=substrn(consulta,sel,fr-sel);
+133        				countas = count(upcase(consulta_a)," AS ");
+134        				pos=1;
+135        				as=0;
+136
+137        				do j=1 to countas;
+138        					as=as+findw(consulta_a,'as',', ', 'ie',pos);
+139        					pos=1+findw(consulta_a,'as',', ', 'i',pos);
+140        					variable=upcase(scan(consulta_a,as+1,', '));
+141        					l=length(variable);
+142        					flag=1;
+143        					in=index(upcase(consulta_a),"AS "||trim(variable));
+144
+145        					/*	Revisar que esta en la subconsulta*/
+146        					if in>0 then
+147        						do;
+148        							com=findc(consulta_a,',','b',-in);
+149
+150        							/*	Revisar esa subconsulta*/
+151        							if com>0 then
+152        								do;
+153        									calculo_c=substrn(consulta_a,com+1,in-com+l+2);
+154        									par1=countc(calculo_c, '(');
+155        									par2=countc(calculo_c, ')');
+156
+157        									/*	Revisar parentesis*/
+158        									if par1 ne par2 then
+159        										do;
+160        											do while(par1 ne par2);
+161        												com=findc(consulta_a,',','b',-com+1);
+162        												calculo_c=substrn(consulta_a,com+1,in-com+l+2);
+163        												kw=scan(upcase(calculo_c),1);
+164
+165        												if kw='SELECT' then
+166        													do;
+167        														kw2=scan(upcase(calculo_c),2);
+168
+169        														if kw2='DISTINCT' then
+170        															calculo_c=substrn(calculo_c,17);
+171        													end;
+172
+173        												par1=countc(calculo_c, '(');
+174        												par2=countc(calculo_c, ')');
+175        											end;
+176        										end;
+177
+178        									calculo=catx(",",calculo,calculo_c);
+179
+180        									/*	Fin revisar parentesis*/
+181        								end;
+182
+183        							/*	Fin revisar subconsulta*/
+184        						end;
+185
+186        					output;
+187        					calculo='';
+188        				end;
+189        			end;
+190        		end;
+191
+192        	/*Fin SQL*/
+193        	*run;
+194        	*data work.imp_analisis_030;
+195        	*set work.imp_analisis_010(where=(procedimiento in ("DATASTEP")) keep=procedimiento paso consulta);
+196        	*	if last.paso;
+197        	/*	Calculos en DATA STEP*/
+198        	if procedimiento = 'DATASTEP' then
+199        		do;
+200        			count = countc(consulta,';');
+201
+202        			do i=1 to count;
+203        				/*pyc2=findc(consulta,';',pyc1);*/
+204        				*consulta_a=substrn(consulta,pyc1,pyc2-pyc1);
+205        				consulta_a=scan(consulta,i,';');
+206
+207        				/*	Verificar que la expresion este en la consulta*/
+208        				in=findc(consulta_a,"=");
+209        				count_c = countc(consulta_a,'=');
+210        				kw=upcase(scan(consulta_a,1));
+211
+212        				if kw not in ("SET","MERGE","RENAME","LABEL","INFILE","ARRAY") then
+213        					do;
+214        						if in>0 then
+215        							do;
+216        								do j=1 to count_c;
+217        									consulta_b=scan(consulta_a,j,'=');
+218        									variable=upcase(scan(consulta_b,-1));
+219        									l=length(variable);
+220        									last_c=substrn(variable,l,1);
+221
+222        									if last_c not in ("<",">","]") then
+223        										do;
+224        											flag=1;
+225        											calculo=consulta_a;
+226        											output;
+227        										end;
+228        								end;
+229        							end;
+230        					end;
+231        			end;
+232        		end;
+233
+234        	/*	Fin DATASTEP*/
+235        	by paso;
+236        	drop calculo_c count: fr i subconsulta sel consulta_: pos as j l in com par: kw: last_c;
+237        run;
+NOTE: DATA WORK.IMP_ANALISIS_030
+
+
+NOTE: There were 10 observations read from the data set WORK.IMP_ANALISIS_010.
+      WHERE procedimiento in ('SQL', 'DATASTEP');
+NOTE: The data set WORK.IMP_ANALISIS_030 has 2 observations and 7 variables.
+NOTE: DATA elapsed:
+  wall  0.01 seconds
+  cpu   0.01 seconds
+238
+239        proc sort data=work.imp_analisis_030;
+240        	by paso variable;
+241        run;
+NOTE: PROC SORT data=WORK.IMP_ANALISIS_030
+
+NOTE: There were 2 observations read from the data set WORK.IMP_ANALISIS_030.
+NOTE: The data set WORK.IMP_ANALISIS_030 has 2 observations and 7 variables.
+NOTE: PROC SORT statement used.
+242
+243        data work.imp_analisis_040;
+244        	set work.imp_analisis_030(rename=(calculo=calculo_c));
+245        	by paso variable;
+246        	length calculo $32767;
+247        	retain calculo '';
+248
+249        	if first.variable then
+250        		calculo='';
+251
+252        	if calculo_c ne '' then
+253        		calculo=catx(';',calculo,calculo_c);
+254
+255        	if last.variable;
+256        	drop calculo_c;
+257        run;
+NOTE: DATA WORK.IMP_ANALISIS_040
+
+
+NOTE: There were 2 observations read from the data set WORK.IMP_ANALISIS_030.
+NOTE: The data set WORK.IMP_ANALISIS_040 has 2 observations and 7 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+258
+259        proc sql;
+260        	create table work.imp_analisis_050 as
+261        		select coalesce(a.paso,b.paso) as paso,
+262        			coalescec(a.procedimiento,b.procedimiento) as procedimiento,
+263        			coalesce(a.inicio,b.inicio) as inicio format = datetime22.,
+264        			a.libreria,
+265        			a.tabla,
+266        			a.io_tabla,
+267        			coalescec(a.variable,b.variable) as variable,
+268        			a.io,
+269        			coalescec(a.consulta,b.consulta) as consulta length = 32767,
+270        		case
+271        			when calculated procedimiento in ("SQL","DATASTEP") then b.calculo
+272        			else a.consulta
+273        		end
+274        	as calculo,
+275        		b.flag
+276        	from work.imp_analisis_020 a
+277        		full join work.imp_analisis_040 b
+278        			on a.paso=b.paso and a.variable=b.variable;
+279        quit;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.IMP_ANALISIS_050 created, with 4 rows and 11 columns.
+NOTE: PROC SQL statement used.
+280
+281        data work.imp_analisis_060;
+282        	set work.imp_analisis_050;
+283        	length filtro filtro_dso filtro_s $32767;
+284
+285        	/*	PROC*/
+286
+287        	*	if procedimiento = 'SQL' then
+288        	do;
+289        	count = count(upcase(consulta),' WHERE ');
+290
+291        	/*	Checar subconsultas*/
+292        	if count > 0 then
+293        		do;
+294        			do i=1 to count;
+295        				par1=find(upcase(consulta),' WHERE ');
+296        				par2=find(consulta,')',par1);
+297        				parc1=1;
+298        				pyc=find(consulta,';',par1);
+299
+300        				if  par2 < pyc then
+301        					do;
+302        						filtro_c=substrn(consulta,par1,pyc-par1);
+303        					end;
+304        				else
+305        					do;
+306        						do while (parc1 = parc2);
+307        							filtro_c=substrn(consulta,par1,par2-par1);
+308        							parc1=countc(filtro_c, '(');
+309        							parc2=countc(filtro_c, ')');
+310        							par2=find(consulta,')',par2+1);
+311        						end;
+312        					end;
+313
+314        				array nn (3) $ 10 _temporary_ ("GROUP BY", "HAVING BY", "ORDER BY");
+315
+316        				do i=1 to dim(nn);
+317        					kw = find(upcase(filtro_c),trim(nn[i]));
+318
+319        					if kw>0 then
+320        						do;
+321        							filtro_c=substrn(filtro_c,1,kw-1);
+322        							match=nn[i];
+323        							leave;
+324        						end;
+325        				end;
+326
+327        				filtro_s=catx(',',filtro_s,filtro_c);
+328        			end;
+329        		end;
+330
+331        	/* Fin de WHERE en PROC*/
+332        	/*	Dataset Options*/
+333        	/*	Conteo de Where	*/
+334        	count = count(upcase(consulta),'(WHERE=(','t');
+335
+336        	do i=1 to count;
+337        		par1=find(upcase(consulta),'WHERE=(');
+338        		par2=find(consulta,')',par1);
+339        		parc1=1;
+340
+341        		do while (parc1 ne parc2);
+342        			filtro_c=substrn(consulta,par1,par2-par1);
+343        			parc1=countc(filtro_c, '(');
+344        			parc2=countc(filtro_c, ')');
+345        			par2=find(consulta,')',par2+1);
+346        		end;
+347
+348        		filtro_dso=catx(',',filtro,filtro_c);
+349        	end;
+350
+351        	/*	Fin de Dataset Options*/
+352        	filtro=catx(';',filtro_dso,filtro_s);
+353        	in = find(upcase(filtro),trim(variable));
+354
+355        	if in > 0 then
+356        		flag_f = 1;
+357        	filtro=substrn(filtro,7);
+358        	drop count i pyc par: in filtro_: kw match;
+359        run;
+NOTE: DATA WORK.IMP_ANALISIS_060
+
+
+NOTE: There were 4 observations read from the data set WORK.IMP_ANALISIS_050.
+NOTE: The data set WORK.IMP_ANALISIS_060 has 4 observations and 13 variables.
+NOTE: DATA elapsed:
+  wall  0.01 seconds
+  cpu   0.01 seconds
+360
+361        proc sql;
+362        	create table work.imp_analisis_070 as
+363        		select distinct paso as paso_c,
+364        			libreria as libreria_c,
+365        			tabla as tabla_c,
+366        			variable as variable_c,
+367        			calculo as calculo_c
+368        		from work.imp_analisis_060
+369        			where procedimiento in ("SQL","DATASTEP") and calculo ne '';
+370        quit;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.IMP_ANALISIS_070 created, with 2 rows and 5 columns.
+NOTE: PROC SQL statement used.
+371
+372        proc sort data=work.imp_analisis_060;
+373        	by paso variable io;
+374        run;
+NOTE: PROC SORT data=WORK.IMP_ANALISIS_060
+
+NOTE: There were 4 observations read from the data set WORK.IMP_ANALISIS_060.
+NOTE: The data set WORK.IMP_ANALISIS_060 has 4 observations and 13 variables.
+NOTE: PROC SORT statement used.
+375
+376        proc sql;
+377        	create table work.imp_analisis_080 as
+378        		select coalesce(a.paso,b.paso) as paso,
+379        			coalescec(a.procedimiento,b.procedimiento) as procedimiento,
+380        			coalesce(a.inicio,b.inicio) as inicio format = datetime22.,
+381        			a.libreria as libreria_in,
+382        			a.tabla as tabla_in,
+383        			a.io_tabla,
+384        			a.variable as variable_in,
+385        			b.libreria as libreria_out,
+386        			b.tabla as tabla_out,
+387        			b.variable as variable_out,
+388        			coalescec(a.consulta,b.consulta) as consulta length = 32767,
+389        			coalescec(a.calculo,b.calculo) as calculo length = 32767,
+390        			coalescec(a.filtro,b.filtro) as filtro length = 32767
+391        		from work.imp_analisis_060(where =(io in ('INPUT',''))) a
+392        			full join work.imp_analisis_060(where =(io in ('OUTPUT',''))) b
+393        				on a.paso=b.paso and a.variable=b.variable;
+394        quit;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.IMP_ANALISIS_080 created, with 4 rows and 13 columns.
+NOTE: PROC SQL statement used.
+395
+396        data work.imp_analisis_090;
+397        	set work.imp_analisis_080;
+398
+399        	if procedimiento in ("SQL","DATASTEP") then
+400        		do;
+401        			count=0;
+402
+403        			do i=1 to n;
+404        				set work.imp_analisis_070 point=i nobs=n;
+405
+406        				if paso=paso_c and coalescec(variable_in,variable_out) ne variable_c then
+407        					do;
+408        						in = find(upcase(calculo_c),trim(coalescec(variable_in,variable_out)));
+409
+410        						if in > 0 then
+411        							do;
+412        								count+1;
+413        								variable_out=variable_c;
+414        								libreria_out=libreria_c;
+415        								tabla_out=tabla_c;
+416        								output;
+417        							end;
+418        					end;
+419        			end;
+420
+421        			if count=0 then
+422        				output;
+423        		end;
+424        	else output;
+425        	drop count paso_c variable_c calculo_c libreria_c tabla_c in;
+426        run;
+NOTE: DATA WORK.IMP_ANALISIS_090
+
+
+NOTE: There were 4 observations read from the data set WORK.IMP_ANALISIS_080.
+NOTE: The data set WORK.IMP_ANALISIS_090 has 4 observations and 13 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+427
+428        proc sql;
+429        	create table work.imp_analisis_100 as
+430        		select distinct paso,
+431        			calculo,
+432        			variable_out
+433        		from work.imp_analisis_090
+434        			where calculo ne '';
+435        quit;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.IMP_ANALISIS_100 created, with 2 rows and 3 columns.
+NOTE: PROC SQL statement used.
+436
+437        proc sql;
+438        	create table work.imp_analisis_110(drop=calculo_c) as
+439        		select a.*,
+440        			b.calculo as calculo
+441        		from work.imp_analisis_090(rename=(calculo=calculo_c)) a
+442        			left join work.imp_analisis_100 b
+443        				on a.paso=b.paso and a.variable_out=b.variable_out;
+444        quit;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.IMP_ANALISIS_110 created, with 4 rows and 13 columns.
+NOTE: PROC SQL statement used.
+445
+446        proc sql;
+447        	create table work.imp_analisis_120 as
+448        		select *,
+449        			sum(not missing(calculo)) as count
+450        		from work.imp_analisis_110
+451        			group by paso, calculo;
+452        quit;
+NOTE: PROC SQL 
+
+NOTE: The query requires remerging summary statistics back with the original data.
+NOTE: Table WORK.IMP_ANALISIS_120 created, with 4 rows and 14 columns.
+NOTE: PROC SQL statement used.
+453
+454        data work.imp_analisis_130;
+455        	set work.imp_analisis_120;
+456
+457        	if variable_in = '' and count >1 then
+458        		delete;
+459
+460        	*if flag_c = 1 and variable_in=variable_out then delete;
+461        	drop count;
+462        run;
+NOTE: DATA WORK.IMP_ANALISIS_130
+
+
+NOTE: There were 4 observations read from the data set WORK.IMP_ANALISIS_120.
+NOTE: The data set WORK.IMP_ANALISIS_130 has 2 observations and 13 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+463
